@@ -114,6 +114,18 @@ call, a foreign pointer => passed as is. Plain :STRING rejects NIL
 (defvar *pdfium-loaded* nil)
 (defvar *pdfium-library-inited* nil)
 
+(defvar *pdfium-lock* (bt:make-recursive-lock "pdfium")
+  "Process-wide lock around every PDFium session (FPDF_InitLibrary, and
+   load → read/render → close of one document). PDFium is not thread-safe:
+   its globals include the last error and the font and module managers
+   (doc-extract-backend-pdf#17). Recursive, so LOAD-PDFIUM may run inside a
+   session.")
+
+(defmacro with-pdfium-lock (() &body body)
+  "Run BODY holding *PDFIUM-LOCK*; the lock is released on every exit."
+  `(bt:with-recursive-lock-held (*pdfium-lock*)
+     ,@body))
+
 (defvar *pdfium-search-enabled* t
   "When NIL, LOAD-PDFIUM neither finds nor initialises libpdfium, even the
    copy the .asd :native-library component already loaded. Bind it with
@@ -146,20 +158,23 @@ call, a foreign pointer => passed as is. Plain :STRING rejects NIL
   "Initialise libpdfium. Idempotent. Returns T when loaded. Uses the library
    the .asd component loaded, else LIBRARY-PATH or $PDFIUM_LIBRARY (absolute
    file). Missing library is a soft failure (warn + NIL) so ASDF load cannot crash.
-   With *PDFIUM-SEARCH-ENABLED* NIL it loads nothing and returns *PDFIUM-LOADED*."
+   With *PDFIUM-SEARCH-ENABLED* NIL it loads nothing and returns *PDFIUM-LOADED*.
+   Runs under *PDFIUM-LOCK*, so concurrent first calls init the library once."
   (when (and *pdfium-search-enabled* (not *pdfium-loaded*))
-    (let* ((component (asdf-native:library-loaded-path "doc-extract-backend-pdf" "pdfium"))
-           (abs (unless component (%resolve-library-path :library-path library-path))))
-      (when (or component abs)
-        (handler-case
-            (progn
-              (when abs (load-foreign-library abs))
-              (%fpdf-init-library)
-              (setf *pdfium-loaded* t
-                    *pdfium-library-inited* t))
-          (error (e)
-            (warn "doc-extract-backend-pdf: libpdfium not loaded (~a). Set PDFIUM_LIBRARY or stage an overlay."
-                  e))))))
+    (with-pdfium-lock ()
+      (when (and *pdfium-search-enabled* (not *pdfium-loaded*))
+        (let* ((component (asdf-native:library-loaded-path "doc-extract-backend-pdf" "pdfium"))
+               (abs (unless component (%resolve-library-path :library-path library-path))))
+          (when (or component abs)
+            (handler-case
+                (progn
+                  (when abs (load-foreign-library abs))
+                  (%fpdf-init-library)
+                  (setf *pdfium-loaded* t
+                        *pdfium-library-inited* t))
+              (error (e)
+                (warn "doc-extract-backend-pdf: libpdfium not loaded (~a). Set PDFIUM_LIBRARY or stage an overlay."
+                      e))))))))
   *pdfium-loaded*)
 
 (defun pdfium-available-p ()
@@ -206,9 +221,10 @@ call, a foreign pointer => passed as is. Plain :STRING rejects NIL
               :message (format nil "libpdfium is not loaded (~a)" name))))))
 
 (defun %ensure-inited ()
-  (unless *pdfium-library-inited*
-    (%call :init-library)
-    (setf *pdfium-library-inited* t))
+  (with-pdfium-lock ()
+    (unless *pdfium-library-inited*
+      (%call :init-library)
+      (setf *pdfium-library-inited* t)))
   t)
 
 (defun %null-handle-p (ptr)
