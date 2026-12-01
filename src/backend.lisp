@@ -204,31 +204,41 @@ with USE-VALUE / RETRY."))
           collect (%page-text doc i))))
 
 (defun %extract-document-native (backend source)
-  (%with-document source (pdf-password backend)
-    (lambda (doc)
-      (%extracted-from-page-texts (%native-page-texts doc)
-                                  (%document-metadata doc)))))
+  (multiple-value-bind (texts metadata)
+      (%with-document source (pdf-password backend)
+                      (lambda (doc)
+                        (values (%native-page-texts doc)
+                                (%document-metadata doc))))
+    ;; Pure Lisp: no PDFium state, so outside *PDFIUM-LOCK*.
+    (%extracted-from-page-texts texts metadata)))
 
 (defun %with-document (source password fn)
-  (%ensure-inited)
-  (labels ((run (doc)
-             (when (%null-handle-p doc)
-               (error 'doc-extract-error
-                      :format :pdf
-                      :message (format nil "failed to load PDF (~a)"
-                                       (%last-error-name))))
-             (unwind-protect
-                  (funcall fn doc)
-               (%call :close-document doc))))
+  "Open SOURCE, call FN with the document handle and close it on every exit.
+The whole PDFium session (init, load, FN, close) runs under
+*PDFIUM-LOCK*: PDFium is not thread-safe (doc-extract-backend-pdf#17).
+Reading a file or coercing a string to octets happens before the lock, so
+FN should touch PDFium only and return data for any further pure-Lisp work."
+  (labels ((run (load)
+             (with-pdfium-lock ()
+               (%ensure-inited)
+               (let ((doc (funcall load)))
+                 (when (%null-handle-p doc)
+                   (error 'doc-extract-error
+                          :format :pdf
+                          :message (format nil "failed to load PDF (~a)"
+                                           (%last-error-name))))
+                 (unwind-protect
+                      (funcall fn doc)
+                   (%call :close-document doc))))))
     (if (%path-source-p source)
-        (run (%call :load-document
-                    (if (pathnamep source)
+        (let ((path (if (pathnamep source)
                         (namestring source)
-                        source)
-                    password))
+                        source)))
+          (run (lambda () (%call :load-document path password))))
         (let ((octets (%coerce-octets source)))
           (with-pointer-to-vector-data (ptr octets)
-            (run (%call :load-mem-document ptr (length octets) password)))))))
+            (run (lambda ()
+                   (%call :load-mem-document ptr (length octets) password))))))))
 
 (defun %extract-text-native (backend source)
   (%with-document source (pdf-password backend) #'%document-text))

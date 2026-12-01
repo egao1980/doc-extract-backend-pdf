@@ -1,10 +1,10 @@
 (defsystem "doc-extract-backend-pdf"
-  :version "0.2.0"
+  :version "0.2.1"
   :description "pdfium CFFI backend for doc-extract-protocol: text, metadata, page rasterization"
   :author "egao1980"
   :license "MIT"
   :defsystem-depends-on ((:version "asdf-native" "0.2.0"))
-  :depends-on ("cffi" "doc-extract-protocol" "image-protocol")
+  :depends-on ("bordeaux-threads" "cffi" "doc-extract-protocol" "image-protocol")
   :serial t
   :pathname "src"
   :components ((:file "package")
@@ -20,12 +20,13 @@
   :properties (:cl-repo (:provides ("doc-extract-backend-pdf"))))
 
 (defsystem "doc-extract-backend-pdf/tests"
-  :depends-on ("doc-extract-backend-pdf" "cffi" "rove")
+  :depends-on ("doc-extract-backend-pdf" "bordeaux-threads" "cffi" "rove")
   :pathname "tests"
   :serial t
   :components ((:file "package")
                (:file "backend-test")
-               (:file "render-test"))
+               (:file "render-test")
+               (:file "concurrency-test"))
   :perform (test-op (o c)
              (unless (symbol-call :rove :run c)
                (error "tests failed for ~A" (component-name c)))))

@@ -39,6 +39,8 @@ Source may be a pathname, a filesystem string, a `%PDF…` string, or an `(unsig
 
 CFFI subset: `FPDF_InitLibrary` / `FPDF_DestroyLibrary`, `FPDF_LoadMemDocument` / `FPDF_LoadDocument` / `FPDF_CloseDocument`, `FPDF_GetPageCount` / `FPDF_LoadPage` / `FPDF_ClosePage`, `FPDFText_LoadPage` / `FPDFText_CountChars` / `FPDFText_GetText` / `FPDFText_ClosePage`, `FPDF_GetMetaText` (+ `FPDF_GetLastError`); for `render-page`, `FPDF_GetPageWidthF` / `FPDF_GetPageHeightF`, `FPDFBitmap_CreateEx` / `FPDFBitmap_FillRect` / `FPDF_RenderPageBitmap`, `FPDFBitmap_GetBuffer` / `FPDFBitmap_GetStride` / `FPDFBitmap_Destroy`.
 
+**Threads.** PDFium is not thread-safe, so the backend serializes it: every PDFium session (library init, and load → read or render → close of one document) holds one process-wide recursive lock (`*pdfium-lock*`). Callers may extract or render from any number of threads; the PDFium part runs one document at a time. Reading the file and building the `extracted-document` or converting the image format happen outside the lock.
+
 ## Load strategy
 
 Absolute-path `cffi:load-foreign-library` only. **Never** `LD_LIBRARY_PATH` / `DYLD_LIBRARY_PATH`. `load-foreign-library` is not called unless a file was `probe-file`'d (kafka rule). Search order:
