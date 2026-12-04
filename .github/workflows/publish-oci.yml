@@ -18,6 +18,19 @@ env:
   PDFIUM_BINARIES_TAG: chromium/8035
 
 jobs:
+  # macOS: self-hosted first, hosted when the Mac is away or for a fork's pull
+  # request (cl-repository#253, #255). Rules: cl-repository
+  # .github/actions/macos-runner.
+  route:
+    runs-on: ubuntu-latest
+    outputs:
+      map: ${{ steps.mac.outputs.map }}
+    steps:
+      - id: mac
+        uses: egao1980/cl-repository/.github/actions/macos-runner@main
+        with:
+          mode: ${{ vars.SELF_HOSTED_MACOS }}
+
   build:
     strategy:
       fail-fast: false
@@ -36,7 +49,12 @@ jobs:
             arch: amd64
             runner: windows-latest
 
-    runs-on: ${{ matrix.runner }}
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.map)[matrix.runner] || matrix.runner }}
+    env:
+      # The self-hosted Mac runs a newer macOS than hosted runners: pin the
+      # minimum so both build the same natives (cl-repository#255).
+      MACOSX_DEPLOYMENT_TARGET: "26.0"
     permissions:
       contents: read
     steps:
