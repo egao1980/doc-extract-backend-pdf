@@ -7,6 +7,57 @@ on:
     branches: [main]
   workflow_dispatch:
 
+env:
+  SBCL_VERSION: 2.6.7
+  ROSWELL_VERSION: "26.02.116"
+  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  # Same pin as publish-oci.yml.
+  PDFIUM_BINARIES_TAG: chromium/8035
+
 jobs:
   test:
     uses: egao1980/cl-repository/.github/workflows/test-system.yml@main
+
+  # macOS: self-hosted first, hosted when the Mac is away or for a fork's pull
+  # request (cl-repository#253, #255).
+  route:
+    runs-on: ubuntu-latest
+    outputs:
+      map: ${{ steps.mac.outputs.map }}
+    steps:
+      - id: mac
+        uses: egao1980/cl-repository/.github/actions/macos-runner@main
+        with:
+          mode: ${{ vars.SELF_HOSTED_MACOS }}
+
+  # Live lane (#12): stage pinned libpdfium into lib/<os>-<arch>/ and run the
+  # live-pdfium-* tests. PDFIUM_REQUIRED=1 fails the run if it does not load.
+  live:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.map)[matrix.os] || matrix.os }}
+    permissions:
+      contents: read
+      packages: read
+    env:
+      PDFIUM_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - name: Stage libpdfium
+        shell: bash
+        run: ./scripts/stage-pdfium.sh
+      - uses: egao1980/cl-repository/.github/actions/setup-lisp@main
+        with:
+          sbcl-version: ${{ env.SBCL_VERSION }}
+          roswell-version: ${{ env.ROSWELL_VERSION }}
+      - uses: egao1980/cl-repository/.github/actions/ci@main
+        with:
+          phase: install
+          system: doc-extract-backend-pdf
+      - uses: egao1980/cl-repository/.github/actions/ci@main
+        with:
+          phase: test
+          system: doc-extract-backend-pdf

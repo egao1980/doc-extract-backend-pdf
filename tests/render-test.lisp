@@ -303,7 +303,7 @@ a call the mock does not provide signals instead of reaching libpdfium."
                                              "tests/fixtures/raster.pdf")))
     (with-raster-mock (log)
       (ok (equal '(3 2 :rgba) (ignore-errors (%shape (doc-extract-backend-pdf:render-page path 0)))))
-      (ok (equal (list (namestring path) nil) (%entry :load-document log)) "a pathname is opened by name"))
+      (ok (equal (list (uiop:native-namestring path) nil) (%entry :load-document log)) "a pathname is opened by its native name"))
     (with-raster-mock (log)
       (ignore-errors (doc-extract-backend-pdf:render-page *hello-pdf* 0 :password "secret"))
       (ok (equal (list (length *hello-pdf*) "secret") (%entry :load-mem-document log))
@@ -326,11 +326,8 @@ a call the mock does not provide signals instead of reaching libpdfium."
                                    (lambda (c)
                                      (incf attempts)
                                      (setf doc-extract-backend-pdf:*pdfium-fn-table* (make-raster-mock))
-                                     (invoke-restart
-                                      (find "RETRY" (compute-restarts c)
-                                            :key (lambda (r) (and (restart-name r)
-                                                                  (string (restart-name r))))
-                                            :test #'equal)))))
+                                     ;; doc-extract-protocol#9: the shared, exported RETRY.
+                                     (invoke-restart (find-restart 'doc-extract-protocol:retry c)))))
                     (%shape (%render 0)))))
           "RETRY starts again")
       (ok (= 1 attempts)))))

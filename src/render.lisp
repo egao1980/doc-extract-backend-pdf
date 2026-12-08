@@ -187,7 +187,7 @@ after LOAD-PDFIUM in a handler)."
    :again
      (unless (or *pdfium-fn-table* *pdfium-loaded*)
        (restart-case
-           (error 'pdfium-not-loaded :format :pdf :message "libpdfium is not loaded")
+           (error 'pdfium-not-loaded :format :pdf)
          (use-value (value)
            :report "Return a supplied image from RENDER-PAGE"
            :interactive (lambda ()

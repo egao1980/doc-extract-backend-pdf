@@ -1,10 +1,10 @@
 (defsystem "doc-extract-backend-pdf"
-  :version "0.2.1"
+  :version "0.3.0"
   :description "pdfium CFFI backend for doc-extract-protocol: text, metadata, page rasterization"
   :author "egao1980"
   :license "MIT"
   :defsystem-depends-on ((:version "asdf-native" "0.2.0"))
-  :depends-on ("bordeaux-threads" "cffi" "doc-extract-protocol" "image-protocol")
+  :depends-on ("bordeaux-threads" "cffi" (:version "doc-extract-protocol" "0.5.1") "image-protocol")
   :serial t
   :pathname "src"
   :components ((:file "package")
