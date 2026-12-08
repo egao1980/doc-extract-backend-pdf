@@ -326,11 +326,8 @@ a call the mock does not provide signals instead of reaching libpdfium."
                                    (lambda (c)
                                      (incf attempts)
                                      (setf doc-extract-backend-pdf:*pdfium-fn-table* (make-raster-mock))
-                                     (invoke-restart
-                                      (find "RETRY" (compute-restarts c)
-                                            :key (lambda (r) (and (restart-name r)
-                                                                  (string (restart-name r))))
-                                            :test #'equal)))))
+                                     ;; doc-extract-protocol#9: the shared, exported RETRY.
+                                     (invoke-restart (find-restart 'doc-extract-protocol:retry c)))))
                     (%shape (%render 0)))))
           "RETRY starts again")
       (ok (= 1 attempts)))))

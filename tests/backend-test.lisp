@@ -561,3 +561,16 @@
       (ok (doc-extract-backend-pdf:pdfium-available-p)
           "PDFIUM_REQUIRED=1: libpdfium must load (staging broke?)")
       (skip "PDFIUM_REQUIRED not set")))
+
+;;; doc-extract-protocol#9: %extract's RETRY is the protocol's exported symbol.
+(deftest missing-library-retry-is-exported
+  (%without-pdfium
+    (let ((attempts 0))
+      (ok (search "Hello pdfium"
+                  (handler-bind ((doc-extract-backend-pdf:pdfium-not-loaded
+                                   (lambda (c)
+                                     (incf attempts)
+                                     (setf doc-extract-backend-pdf:*pdfium-fn-table* (make-mock-ffi))
+                                     (invoke-restart (find-restart 'doc-extract-protocol:retry c)))))
+                    (doc-extract-protocol:extract-text (%b) *hello-pdf* :format :pdf))))
+      (ok (= 1 attempts)))))

@@ -4,7 +4,7 @@
   :author "egao1980"
   :license "MIT"
   :defsystem-depends-on ((:version "asdf-native" "0.2.0"))
-  :depends-on ("bordeaux-threads" "cffi" "doc-extract-protocol" "image-protocol")
+  :depends-on ("bordeaux-threads" "cffi" (:version "doc-extract-protocol" "0.5.1") "image-protocol")
   :serial t
   :pathname "src"
   :components ((:file "package")
