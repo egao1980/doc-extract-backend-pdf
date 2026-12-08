@@ -303,7 +303,7 @@ a call the mock does not provide signals instead of reaching libpdfium."
                                              "tests/fixtures/raster.pdf")))
     (with-raster-mock (log)
       (ok (equal '(3 2 :rgba) (ignore-errors (%shape (doc-extract-backend-pdf:render-page path 0)))))
-      (ok (equal (list (namestring path) nil) (%entry :load-document log)) "a pathname is opened by name"))
+      (ok (equal (list (uiop:native-namestring path) nil) (%entry :load-document log)) "a pathname is opened by its native name"))
     (with-raster-mock (log)
       (ignore-errors (doc-extract-backend-pdf:render-page *hello-pdf* 0 :password "secret"))
       (ok (equal (list (length *hello-pdf*) "secret") (%entry :load-mem-document log))

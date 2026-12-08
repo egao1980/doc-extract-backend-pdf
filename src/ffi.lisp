@@ -209,11 +209,20 @@ call, a foreign pointer => passed as is. Plain :STRING rejects NIL
 (defun %table-fn (name)
   (and *pdfium-fn-table* (getf *pdfium-fn-table* name)))
 
+(defmacro %with-float-traps-masked (&body body)
+  "PDFium raises FP exceptions inside its own code (FLOATING-POINT-INVALID-
+OPERATION on Linux x86-64); SBCL's enabled traps would turn them into Lisp
+errors inside the foreign call."
+  #+sbcl `(sb-int:with-float-traps-masked (:overflow :invalid :divide-by-zero
+                                           :inexact :underflow)
+            ,@body)
+  #-sbcl `(progn ,@body))
+
 (defun %call (name &rest args)
   (let ((fn (%table-fn name)))
     (cond
       (fn (apply fn args))
-      (*pdfium-loaded* (apply (%cffi-fn name) args))
+      (*pdfium-loaded* (%with-float-traps-masked (apply (%cffi-fn name) args)))
       ((eq name :get-last-error) 1)
       (t
        (error 'pdfium-not-loaded
