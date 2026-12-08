@@ -9,6 +9,9 @@
            #:pdf-password
 
            #:pdfium-not-loaded
+           #:pdf-password-error
+           #:pdf-password-supplied-p
+           #:use-password
            #:pdfium-available-p
            #:load-pdfium
            #:libpdfium

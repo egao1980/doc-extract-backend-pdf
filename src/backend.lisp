@@ -212,33 +212,64 @@ with USE-VALUE / RETRY."))
     ;; Pure Lisp: no PDFium state, so outside *PDFIUM-LOCK*.
     (%extracted-from-page-texts texts metadata)))
 
+(defun %native-path (source)
+  "The OS path for a pathname or native-path string SOURCE, merged with
+*DEFAULT-PATHNAME-DEFAULTS* the way OPEN merges it. NAMESTRING would keep
+SBCL's escapes for * ? [ (doc-extract-backend-pdf#14)."
+  (uiop:native-namestring
+   (merge-pathnames (if (stringp source)
+                        (uiop:parse-native-namestring source)
+                        source))))
+
 (defun %with-document (source password fn)
   "Open SOURCE, call FN with the document handle and close it on every exit.
-The whole PDFium session (init, load, FN, close) runs under
-*PDFIUM-LOCK*: PDFium is not thread-safe (doc-extract-backend-pdf#17).
+Returns FN's values. The whole PDFium session (init, load, FN, close) runs
+under *PDFIUM-LOCK*: PDFium is not thread-safe (doc-extract-backend-pdf#17).
 Reading a file or coercing a string to octets happens before the lock, so
-FN should touch PDFium only and return data for any further pure-Lisp work."
+FN should touch PDFium only and return data for any further pure-Lisp work.
+A missing or wrong password signals PDF-PASSWORD-ERROR, outside the lock,
+with restart USE-PASSWORD."
   (labels ((run (load)
+             ;; (values T results) or (values NIL error-name).
              (with-pdfium-lock ()
                (%ensure-inited)
                (let ((doc (funcall load)))
-                 (when (%null-handle-p doc)
-                   (error 'doc-extract-error
-                          :format :pdf
-                          :message (format nil "failed to load PDF (~a)"
-                                           (%last-error-name))))
-                 (unwind-protect
-                      (funcall fn doc)
-                   (%call :close-document doc))))))
+                 (if (%null-handle-p doc)
+                     (values nil (%last-error-name))
+                     (unwind-protect
+                          (values t (multiple-value-list (funcall fn doc)))
+                       (%call :close-document doc))))))
+           (attempt (load)
+             (loop
+               (multiple-value-bind (ok result) (funcall load password)
+                 (when ok
+                   (return (values-list result)))
+                 (if (equal result "password")
+                     (restart-case
+                         (error 'pdf-password-error
+                                :format :pdf
+                                :password-supplied-p (and password t)
+                                :message "failed to load PDF (password)")
+                       (use-password (new)
+                         :report "Load the PDF again with another password."
+                         :interactive (lambda ()
+                                        (format *query-io* "Password: ")
+                                        (force-output *query-io*)
+                                        (list (read-line *query-io*)))
+                         (check-type new (or null string))
+                         (setf password new)))
+                     (error 'doc-extract-error
+                            :format :pdf
+                            :message (format nil "failed to load PDF (~a)" result)))))))
     (if (%path-source-p source)
-        (let ((path (if (pathnamep source)
-                        (namestring source)
-                        source)))
-          (run (lambda () (%call :load-document path password))))
+        (let ((path (%native-path source)))
+          (attempt (lambda (pw)
+                     (run (lambda () (%call :load-document path pw))))))
         (let ((octets (%coerce-octets source)))
           (with-pointer-to-vector-data (ptr octets)
-            (run (lambda ()
-                   (%call :load-mem-document ptr (length octets) password))))))))
+            (attempt (lambda (pw)
+                       (run (lambda ()
+                              (%call :load-mem-document ptr (length octets) pw))))))))))
 
 (defun %extract-text-native (backend source)
   (%with-document source (pdf-password backend) #'%document-text))
@@ -260,9 +291,7 @@ FN should touch PDFium only and return data for any further pure-Lisp work."
      (when (or *pdfium-fn-table* *pdfium-loaded*)
        (return-from %extract (funcall native-fn backend source)))
      (restart-case
-         (error 'pdfium-not-loaded
-                :format :pdf
-                :message "libpdfium is not loaded")
+         (error 'pdfium-not-loaded :format :pdf)
        (use-value (value)
          :report "Use a supplied extracted value"
          :interactive (lambda ()

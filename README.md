@@ -23,13 +23,14 @@ This checkout does **not** vendor a pdfium build (hundreds of MB). Tests pass wi
 | `extract-text` / `extract-metadata` / `extract-sections` | protocol GFs (0.1) |
 | `extract-document` / `normalize-document` | `extracted-document` (0.1.1; pages, ids, provenance) |
 | `render-page` | `document index &key dpi format max-pixels limits password` → a `stack-image:image` ([image-protocol](https://github.com/egao1980/image-protocol)) of page `index` (zero-based) on a white background, points × `dpi` / 72 pixels a side (nearest, halves up, at least 1), `format` one of `:gray :gray-alpha :rgb :rgba` (default `:rgba`). Signals `pdf-page-not-found` for an index past the page count, and `stack-image:image-limit-exceeded` (from `limits`, default `stack-image:*image-limits*`, and `max-pixels`) before any bitmap is allocated (0.2.0) |
+| `pdf-password-error` | `doc-extract-error` for an encrypted PDF opened with no password (`pdf-password-supplied-p` false) or a wrong one (true). Restart `use-password` loads it again with another password (0.3.0) |
 | `pdf-page-not-found` | `doc-extract-error` with `pdf-page-not-found-index` / `pdf-page-not-found-page-count` |
 | `+pdfium-extractor-priority+` | `20` — `register-extractor` for `:pdf` / `application/pdf` |
 | `pdfium-available-p` / `load-pdfium` | native probe (never crashes ASDF) |
 | `*pdfium-fn-table*` | optional FPDF_* stand-in plist (tests) |
 | `pdf-driver` | kafka-style GF table (`:extract-text` …). A driver op wins over libpdfium; `extract-document` uses the driver's `:extract-document`, else its `:extract-sections` |
 
-Source may be a pathname, a filesystem string, a `%PDF…` string, or an `(unsigned-byte 8)` vector.
+Source may be a pathname, a filesystem string (native path), a `%PDF…` string, or an `(unsigned-byte 8)` vector. Pathnames and path strings are merged with `*default-pathname-defaults*` like `open`, and pdfium gets the native namestring, so `q[1].pdf` and `a*b.pdf` open (0.3.0).
 
 `extract-metadata` is a plist (`:format :pdf`, `:page-count`, plus cheap `FPDF_GetMetaText` tags when present: `:title` `:author` `:subject` `:keywords` `:creator` `:producer` `:creation-date` `:mod-date`). `extract-sections` is one `extracted-section` per page (`"Page N"`).
 
@@ -96,7 +97,7 @@ Do **not** dispatch `publish-checkout.yml` / `publish-source.yml` for this repo:
 
 ## Tests
 
-`asdf:test-system "doc-extract-backend-pdf"` is green with and without `libpdfium` (mock driver + mocked FFI, including `extract-document` ids/pages). The `missing-library-*` tests bind `*pdfium-loaded*` and the internal `*pdfium-search-enabled*` to NIL, so they see no library even when the `.asd` component loaded the overlay. The live tests (unencrypted with no password, empty, right, wrong and owner password on `tests/fixtures/locked-aes128.pdf`) are skipped unless `pdfium-available-p`. Default CI has no `libpdfium`; run them locally:
+`asdf:test-system "doc-extract-backend-pdf"` is green with and without `libpdfium` (mock driver + mocked FFI, including `extract-document` ids/pages). The `missing-library-*` tests bind `*pdfium-loaded*` and the internal `*pdfium-search-enabled*` to NIL, so they see no library even when the `.asd` component loaded the overlay. The live tests (unencrypted with no password, empty, right, wrong and owner password on `tests/fixtures/locked-aes128.pdf`) are skipped unless `pdfium-available-p`. The default CI job has no `libpdfium`. The `live` job in `test.yml` stages the pinned build on Linux and macOS and sets `PDFIUM_REQUIRED=1`, which fails the run if libpdfium does not load. Locally:
 
 ```bash
 ./scripts/stage-pdfium.sh   # or PDFIUM_NATIVE=<installed overlay>/native

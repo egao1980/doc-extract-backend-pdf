@@ -218,7 +218,7 @@ call, a foreign pointer => passed as is. Plain :STRING rejects NIL
       (t
        (error 'pdfium-not-loaded
               :format :pdf
-              :message (format nil "libpdfium is not loaded (~a)" name))))))
+              :message (string-downcase name))))))
 
 (defun %ensure-inited ()
   (with-pdfium-lock ()
