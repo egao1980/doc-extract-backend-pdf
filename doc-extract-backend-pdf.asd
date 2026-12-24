@@ -20,7 +20,7 @@
   :properties (:cl-repo (:provides ("doc-extract-backend-pdf"))))
 
 (defsystem "doc-extract-backend-pdf/tests"
-  :depends-on ("doc-extract-backend-pdf" "bordeaux-threads" "cffi" "rove")
+  :depends-on ("doc-extract-backend-pdf" "bordeaux-threads" "cffi" (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2"))
   :pathname "tests"
   :serial t
   :components ((:file "package")
