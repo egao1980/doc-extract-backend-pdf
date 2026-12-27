@@ -1,5 +1,5 @@
 (defsystem "doc-extract-backend-pdf"
-  :version "0.3.0"
+  :version "0.3.1"
   :description "pdfium CFFI backend for doc-extract-protocol: text, metadata, page rasterization"
   :author "Nikolai Matiushev"
   :license "MIT"
