@@ -76,6 +76,11 @@
             (declare (ignore doc))
             (setf current index)
             (cffi:make-pointer 2))
+          ;; page 1 is A4; pdfium has no size for the others
+          :get-page-width-f
+          (lambda (page) (declare (ignore page)) (if (zerop current) 595.92 0.0))
+          :get-page-height-f
+          (lambda (page) (declare (ignore page)) (if (zerop current) 841.92 0.0))
           :close-page (lambda (page) (declare (ignore page)) t)
           :text-load-page
           (lambda (page)
@@ -278,6 +283,17 @@
       (ok (every #'doc-extract-protocol:block-id blocks))
       (ok (search "First page" (doc-extract-protocol:document-text doc)))
       (ok (search "Second page" (doc-extract-protocol:document-text doc))))))
+
+;;; #22: PAGE-INFO has the page's size in points, as RENDER-PAGE sees it.
+(deftest mocked-ffi-page-sizes
+  (let* ((doc-extract-backend-pdf:*pdfium-fn-table* (make-mock-ffi :texts '("First page" "Second page")))
+         (pages (doc-extract-protocol:extracted-document-pages
+                 (doc-extract-protocol:extract-document (%b) *hello-pdf* :format :pdf))))
+    (ok (= 595.92 (doc-extract-protocol:page-info-width (first pages))))
+    (ok (= 841.92 (doc-extract-protocol:page-info-height (first pages))))
+    (ok (equal '(1 2) (mapcar #'doc-extract-protocol:page-info-number pages)))
+    (ok (signals (doc-extract-protocol:page-info-width (second pages)) 'unbound-slot)
+        "no size: the slot stays unbound")))
 
 (deftest backend-slot-path-is-recorded
   (%without-pdfium

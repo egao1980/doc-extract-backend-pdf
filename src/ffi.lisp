@@ -137,8 +137,9 @@ call, a foreign pointer => passed as is. Plain :STRING rejects NIL
    :init-library :destroy-library :load-mem-document :load-document
    :close-document :get-page-count :load-page :close-page
    :text-load-page :text-count-chars :text-get-text :text-close-page
-   :get-meta-text :get-last-error; for RENDER-PAGE also :get-page-width-f
-   :get-page-height-f :bitmap-create-ex :bitmap-fill-rect :render-page-bitmap
+   :get-meta-text :get-last-error; for EXTRACT-DOCUMENT and RENDER-PAGE
+   :get-page-width-f :get-page-height-f; for RENDER-PAGE also
+   :bitmap-create-ex :bitmap-fill-rect :render-page-bitmap
    :bitmap-get-buffer :bitmap-get-stride :bitmap-destroy.")
 
 (defun %env (name)

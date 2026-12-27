@@ -91,17 +91,28 @@ with USE-VALUE / RETRY."))
          (%call :text-get-text text-page 0 n buf)
          (or (foreign-string-to-lisp buf :encoding :utf-16le) ""))))))
 
-(defun %page-text (doc index)
+(defun %page-size (page)
+  "(:width W :height H) in points, as the page is shown: the crop box after
+/Rotate. NIL when pdfium has no size."
+  (let ((width (%call :get-page-width-f page))
+        (height (%call :get-page-height-f page)))
+    (and (realp width) (plusp width)
+         (realp height) (plusp height)
+         (list :width width :height height))))
+
+(defun %page-text (doc index &key size)
+  "The text of page INDEX; with SIZE, its %PAGE-SIZE as second value."
   (let ((page (%call :load-page doc index)))
     (when (%null-handle-p page)
-      (return-from %page-text ""))
+      (return-from %page-text (values "" nil)))
     (unwind-protect
-         (let ((tp (%call :text-load-page page)))
-           (if (%null-handle-p tp)
-               ""
-               (unwind-protect
-                    (%text-page-string tp)
-                 (%call :text-close-page tp))))
+         (values (let ((tp (%call :text-load-page page)))
+                   (if (%null-handle-p tp)
+                       ""
+                       (unwind-protect
+                            (%text-page-string tp)
+                         (%call :text-close-page tp))))
+                 (and size (%page-size page)))
       (%call :close-page page))))
 
 (defun %document-text (doc)
@@ -167,9 +178,9 @@ with USE-VALUE / RETRY."))
                         :provenance prov
                         :children kids)))
 
-(defun %pages-for (count)
+(defun %pages-for (count &optional sizes)
   (loop for i from 1 to (or count 0)
-        collect (make-page-info :number i)))
+        collect (apply #'make-page-info :number i (pop sizes))))
 
 (defun %metadata-from-plist (plist)
   (make-document-metadata
@@ -184,9 +195,10 @@ with USE-VALUE / RETRY."))
    :filename (getf plist :filename)
    :content-hash (getf plist :content-hash)))
 
-(defun %extracted-from-page-texts (texts metadata-plist)
+(defun %extracted-from-page-texts (texts metadata-plist &optional sizes)
   "First-class EXTRACTED-DOCUMENT: one section+text-block per page,
-   PAGE-INFO list, provenance page numbers, then ENSURE-IDS."
+   PAGE-INFO list (with SIZES, one %PAGE-SIZE per page), provenance page
+   numbers, then ENSURE-IDS."
   (let* ((texts (or texts '()))
          (n (or (getf metadata-plist :page-count) (length texts)))
          (blocks (loop for i from 0 below n
@@ -196,21 +208,26 @@ with USE-VALUE / RETRY."))
     (ensure-ids
      (make-extracted-document :metadata md
                               :blocks blocks
-                              :pages (%pages-for n)))))
+                              :pages (%pages-for n sizes)))))
 
-(defun %native-page-texts (doc)
-  (let ((n (or (%call :get-page-count doc) 0)))
-    (loop for i from 0 below n
-          collect (%page-text doc i))))
+(defun %native-pages (doc)
+  "→ (values texts sizes), one of each per page."
+  (let ((n (or (%call :get-page-count doc) 0))
+        (texts '())
+        (sizes '()))
+    (dotimes (i n (values (nreverse texts) (nreverse sizes)))
+      (multiple-value-bind (text size) (%page-text doc i :size t)
+        (push text texts)
+        (push size sizes)))))
 
 (defun %extract-document-native (backend source)
-  (multiple-value-bind (texts metadata)
+  (multiple-value-bind (texts sizes metadata)
       (%with-document source (pdf-password backend)
                       (lambda (doc)
-                        (values (%native-page-texts doc)
-                                (%document-metadata doc))))
+                        (multiple-value-bind (texts sizes) (%native-pages doc)
+                          (values texts sizes (%document-metadata doc)))))
     ;; Pure Lisp: no PDFium state, so outside *PDFIUM-LOCK*.
-    (%extracted-from-page-texts texts metadata)))
+    (%extracted-from-page-texts texts metadata sizes)))
 
 (defun %native-path (source)
   "The OS path for a pathname or native-path string SOURCE, merged with

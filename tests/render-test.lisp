@@ -425,6 +425,17 @@ a call the mock does not provide signals instead of reaching libpdfium."
       (loop for (xy want) in probes
             do (ok (and out (equal want (%pixel out (first xy) (second xy)))) (format nil "~A" xy))))))
 
+(deftest live-page-sizes
+  (with-live-pdfium
+    (let ((pages (doc-extract-protocol:extracted-document-pages
+                  (doc-extract-protocol:extract-document (%b) *raster-pdf* :format :pdf))))
+      ;; plain; 144 x 72 with /Rotate 90; tiny; a CropBox inside the MediaBox
+      (ok (equal '((300 200) (72 144) (5 5) (100 50))
+                 (mapcar (lambda (page)
+                           (list (round (doc-extract-protocol:page-info-width page))
+                                 (round (doc-extract-protocol:page-info-height page))))
+                         pages))))))
+
 (deftest live-render-formats-and-sources
   (with-live-pdfium
     (let ((rgba (%live 0)))
